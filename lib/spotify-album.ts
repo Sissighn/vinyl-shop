@@ -11,7 +11,10 @@ export function toRoomAlbum(album: SpotifyCatalogAlbum) {
     id: album.id,
     title: album.name,
     artist: album.artists.map((artist) => artist.name).join(", "),
-    image: album.images.find((image) => image.width >= 300)?.url ?? album.images[0]?.url ?? "",
+    image: album.images.reduce<(typeof album.images)[number] | undefined>(
+      (largest, image) => !largest || image.width > largest.width ? image : largest,
+      undefined,
+    )?.url ?? "",
     uri: album.uri,
   };
 }
