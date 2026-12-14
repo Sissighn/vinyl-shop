@@ -46,28 +46,28 @@ const RECORD_RADIANS_PER_SECOND = (Math.PI * 2 * 33 + (Math.PI * 2) / 3) / 60;
 
 function createWoodTexture() {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 256;
+  canvas.width = 1024;
+  canvas.height = 512;
   const context = canvas.getContext("2d");
   if (!context) return null;
-  context.fillStyle = "#68412e";
+  context.fillStyle = "#704630";
   context.fillRect(0, 0, canvas.width, canvas.height);
   for (let x = 0; x < canvas.width; x += 1) {
-    const wave = Math.sin(x * 0.083) * 8 + Math.sin(x * 0.018) * 18;
+    const wave = Math.sin(x * 0.063) * 13 + Math.sin(x * 0.012) * 30;
     const lightness = Math.floor(
       13 + 9 * Math.sin(x * 0.031) + 5 * Math.sin(x * 0.18),
     );
-    context.strokeStyle = `rgba(29,12,5,${Math.max(0.025, (lightness + 13) / 230)})`;
+    context.strokeStyle = `rgba(29,12,5,${Math.max(0.02, (lightness + 13) / 310)})`;
     context.lineWidth = 1 + (x % 7 === 0 ? 1 : 0);
     context.beginPath();
     context.moveTo(x, 0);
     context.bezierCurveTo(
       x + wave,
-      70,
+      140,
       x - wave * 0.7,
-      180,
+      360,
       x + wave * 0.4,
-      256,
+      512,
     );
     context.stroke();
   }
@@ -76,6 +76,65 @@ function createWoodTexture() {
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(2, 1);
+  texture.anisotropy = 8;
+  return texture;
+}
+
+function createLeafShadowTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 768;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  const sunlight = context.createRadialGradient(68, 340, 20, 190, 350, 480);
+  sunlight.addColorStop(0, "rgba(255,190,126,0.28)");
+  sunlight.addColorStop(0.55, "rgba(255,154,91,0.13)");
+  sunlight.addColorStop(1, "rgba(255,154,91,0)");
+  context.fillStyle = sunlight;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  context.filter = "blur(7px)";
+  context.strokeStyle = "rgba(36,20,17,0.28)";
+  context.lineWidth = 6;
+  context.beginPath();
+  context.moveTo(-20, 65);
+  context.bezierCurveTo(85, 180, 95, 335, 330, 660);
+  context.stroke();
+  context.fillStyle = "rgba(37,21,17,0.32)";
+  for (const [x, y, angle, scale] of [
+    [35, 155, -0.7, 1.2], [110, 228, 0.65, 1.0], [59, 285, -0.4, 1.3],
+    [153, 380, 0.75, 1.1], [127, 450, -0.8, 1.0], [245, 565, 0.55, 1.2],
+    [292, 630, -0.6, 1.0], [40, 390, -0.7, 0.9], [204, 500, -0.4, 0.9],
+  ] as const) {
+    context.save();
+    context.translate(x, y);
+    context.rotate(angle);
+    context.beginPath();
+    context.ellipse(0, 0, 42 * scale, 15 * scale, 0, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function createCoverShadowTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+  const shadow = context.createRadialGradient(128, 128, 34, 128, 128, 128);
+  shadow.addColorStop(0, "rgba(28,12,10,0.42)");
+  shadow.addColorStop(0.55, "rgba(28,12,10,0.2)");
+  shadow.addColorStop(1, "rgba(28,12,10,0)");
+  context.fillStyle = shadow;
+  context.fillRect(0, 0, 256, 256);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 
@@ -263,11 +322,13 @@ export default function VinylRoomScene({
       return () => window.clearTimeout(timer);
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
-    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.VSMShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     renderer.domElement.className = "room-canvas";
     renderer.domElement.setAttribute("aria-hidden", "true");
     mount.appendChild(renderer.domElement);
@@ -296,6 +357,15 @@ export default function VinylRoomScene({
       bumpMap: woodTexture,
       bumpScale: 0.018,
     });
+    const woodTop = new THREE.MeshPhysicalMaterial({
+      color: 0xe4c3a4,
+      map: woodTexture,
+      roughness: 0.48,
+      clearcoat: 0.23,
+      clearcoatRoughness: 0.4,
+      bumpMap: woodTexture,
+      bumpScale: 0.012,
+    });
     const woodDark = new THREE.MeshStandardMaterial({
       color: 0x3b241c,
       roughness: 0.85,
@@ -321,29 +391,58 @@ export default function VinylRoomScene({
     });
     const warmLight = new THREE.MeshBasicMaterial({ color: 0xffbb76 });
 
-    box(scene, 30, 14, 0.2, wall, [0, 0.4, -4.2]);
-    box(scene, 0.3, 14, 10, wallAccent, [-12.5, 0, 0.5]);
-    box(scene, 0.3, 14, 10, wallAccent, [12.5, 0, 0.5]);
-    box(scene, 30, 0.12, 20, woodDark, [0, -3.5, 1.5]);
+    const backWall = box(scene, 30, 14, 0.2, wall, [0, 0.4, -4.2]);
+    backWall.castShadow = false;
+    backWall.receiveShadow = false;
+    box(scene, 0.3, 14, 10, wallAccent, [-12.5, 0, 0.5]).castShadow = false;
+    box(scene, 0.3, 14, 10, wallAccent, [12.5, 0, 0.5]).castShadow = false;
+    box(scene, 30, 0.12, 20, woodDark, [0, -3.5, 1.5]).castShadow = false;
     box(scene, 30, 0.16, 0.12, woodDark, [0, -3.36, -4.05]);
 
-    scene.add(new THREE.AmbientLight(0xffdbc0, 0.55));
-    const keyLight = new THREE.DirectionalLight(0xffe7c7, 1.55);
+    scene.add(new THREE.AmbientLight(0xffdbc0, 0.42));
+    const keyLight = new THREE.DirectionalLight(0xffe7c7, 1.7);
     keyLight.position.set(-4.7, 7, 7);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.left = -11;
+    keyLight.shadow.camera.right = 11;
+    keyLight.shadow.camera.top = 9;
+    keyLight.shadow.camera.bottom = -8;
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 26;
+    keyLight.shadow.bias = -0.00015;
+    keyLight.shadow.normalBias = 0.03;
+    keyLight.shadow.radius = 4;
+    keyLight.shadow.blurSamples = 8;
     scene.add(keyLight);
-    const redWash = new THREE.PointLight(0xd63732, 105, 13, 1.6);
+    const redWash = new THREE.PointLight(0xd63732, 80, 13, 1.6);
     redWash.position.set(8, 2.7, 0.5);
     scene.add(redWash);
-    const amberWash = new THREE.PointLight(0xffa451, 34, 10, 1.65);
+    const amberWash = new THREE.PointLight(0xffa451, 30, 10, 1.65);
     amberWash.position.set(-7, 0.5, 2.2);
     scene.add(amberWash);
+
+    const leafShadowTexture = createLeafShadowTexture();
+    if (leafShadowTexture) {
+      const leafShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.2, 8.3),
+        new THREE.MeshBasicMaterial({
+          map: leafShadowTexture,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+      );
+      leafShadow.position.set(-9.2, 0.45, -4.075);
+      scene.add(leafShadow);
+    }
 
     const hitTargets: THREE.Object3D[] = [];
     const sleeveMeshes: THREE.Mesh[] = [];
     const shelfRows = [1.66, -0.46];
     for (const shelfY of shelfRows) {
       box(scene, 13.0, 0.16, 0.72, woodDark, [0, shelfY, -2.88]);
-      box(scene, 13.0, 0.035, 0.74, wood, [0, shelfY + 0.1, -2.88]);
+      box(scene, 13.0, 0.035, 0.74, woodTop, [0, shelfY + 0.1, -2.88]);
       box(scene, 13.0, 0.045, 0.12, warmLight, [0, shelfY - 0.1, -2.49]);
       for (const x of [-3.25, 3.25]) {
         const light = new THREE.PointLight(0xffad67, 8, 5.8, 1.5);
@@ -353,6 +452,17 @@ export default function VinylRoomScene({
     }
 
     const textureLoader = new THREE.TextureLoader();
+    const coverShadowTexture = createCoverShadowTexture();
+    const coverShadowMaterial = coverShadowTexture
+      ? new THREE.MeshBasicMaterial({
+          map: coverShadowTexture,
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+          opacity: 0.65,
+        })
+      : null;
+    const coverShadows: THREE.Mesh[] = [];
     const coverFaces: THREE.Mesh<
       THREE.PlaneGeometry,
       THREE.MeshBasicMaterial
@@ -372,6 +482,16 @@ export default function VinylRoomScene({
     let disposed = false;
     textureLoader.setCrossOrigin("anonymous");
     SLOT_POSITIONS.forEach(([x, y], index) => {
+      if (coverShadowMaterial) {
+        const shadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(2.45, 2.4),
+          coverShadowMaterial,
+        );
+        shadow.position.set(x + 0.1, y - 0.08, -4.06);
+        shadow.visible = false;
+        scene.add(shadow);
+        coverShadows.push(shadow);
+      }
       const sleeve = box(scene, 1.57, 1.57, 0.065, cream.clone(), [
         x,
         y,
@@ -391,7 +511,7 @@ export default function VinylRoomScene({
       coverFaces.push(coverFace);
     });
 
-    box(scene, 14.2, 0.22, 2.56, wood, [0, -1.25, 0.95]);
+    box(scene, 14.2, 0.22, 2.56, woodTop, [0, -1.25, 0.95]);
     box(scene, 14.0, 1.9, 2.23, wood, [0, -2.31, 0.79]);
     box(scene, 14.2, 0.15, 2.4, woodDark, [0, -3.28, 0.9]);
     box(scene, 0.09, 1.67, 0.08, woodDark, [-2.35, -2.31, 1.94]);
@@ -544,12 +664,14 @@ export default function VinylRoomScene({
       if (reduceMotion) {
         tonearm.rotation.y = tonearmTarget;
         armLift.position.y = tonearmHeightTarget;
+        renderer.shadowMap.needsUpdate = true;
       }
       indicator.visible = value;
       requestRender();
     }
     function updateSlots(albums: (RoomAlbum | null)[]) {
       albums.forEach((album, index) => {
+        if (coverShadows[index]) coverShadows[index].visible = Boolean(album);
         const source = album?.image ?? "";
         if (coverSources[index] === source) return;
         coverSources[index] = source;
@@ -575,7 +697,7 @@ export default function VinylRoomScene({
             texture.colorSpace = THREE.SRGBColorSpace;
             texture.anisotropy = Math.min(
               renderer.capabilities.getMaxAnisotropy(),
-              4,
+              16,
             );
             coverTextures[index] = texture;
             face.material.map = texture;
@@ -612,6 +734,7 @@ export default function VinylRoomScene({
         coverFaces[index].material.map = coverTextures[index];
         coverFaces[index].material.needsUpdate = true;
         coverFaces[index].visible = Boolean(coverTextures[index]);
+        if (coverShadows[index]) coverShadows[index].visible = Boolean(coverSources[index]);
       }
       requestRender();
     }
@@ -678,6 +801,8 @@ export default function VinylRoomScene({
     function setSourceLifted(index: number, lifted: boolean) {
       sleeveMeshes[index].visible = !lifted;
       coverFaces[index].visible = !lifted && Boolean(coverTextures[index]);
+      if (coverShadows[index]) coverShadows[index].visible = !lifted && Boolean(slotsRef.current[index]);
+      renderer.shadowMap.needsUpdate = true;
       requestRender();
     }
     function wallDragTarget(
@@ -831,6 +956,11 @@ export default function VinylRoomScene({
       camera.fov = mobile ? 52 : 43;
       camera.updateProjectionMatrix();
       camera.lookAt(cameraTarget);
+      renderer.setPixelRatio(Math.min(
+        window.devicePixelRatio || 1,
+        2,
+        Math.sqrt(6_000_000 / (width * height)),
+      ));
       renderer.setSize(width, height, false);
       projectedSlotRects = SLOT_POSITIONS.map(([x, y]) => {
         const leftTop = new THREE.Vector3(x - 0.81, y + 0.81, -2.58).project(
@@ -876,8 +1006,10 @@ export default function VinylRoomScene({
         tonearm.rotation.y += (tonearmTarget - tonearm.rotation.y) * fraction;
         armLift.position.y +=
           (tonearmHeightTarget - armLift.position.y) * fraction;
+        renderer.shadowMap.needsUpdate = true;
       }
       if (animation) {
+        renderer.shadowMap.needsUpdate = true;
         const elapsed = Math.min(1, (time - animation.start) / 850);
         const eased = 1 - Math.pow(1 - elapsed, 3);
         animation.mesh.position.lerpVectors(
@@ -952,6 +1084,8 @@ export default function VinylRoomScene({
       materials.forEach((material) => material.dispose());
       coverTextures.forEach((texture) => texture?.dispose());
       woodTexture?.dispose();
+      leafShadowTexture?.dispose();
+      coverShadowTexture?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
